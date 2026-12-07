@@ -162,10 +162,17 @@ class EvalLLM:
         ser_template.update({"rca_template_name": rca_template.value, **dictn})
 
         for idx, row in enumerate(data):
+            if not isinstance(row, dict):
+                raise TypeError(
+                    f"Row {idx} must be a dict, got {type(row).__name__}"
+                )
             if not req_attrs.issubset(row.keys()):
                 raise ValueError(
                     f"Row {idx} is missing required all required attributes for evaluation: {req_attrs}"
                 )
+
+        if len(data) == 0:
+            return []
 
         if self.settings.evaluate_locally:
             results = copy.deepcopy(data)
@@ -211,11 +218,15 @@ class EvalLLM:
         """
         if evaluation_name is None:
             evaluation_name = "Eval - " + str(datetime.utcnow())
-        
+
         if isinstance(data, pl.DataFrame):
             data = data.to_dicts()
         elif isinstance(data, pd.DataFrame):
             data = data.to_dict(orient="records")
+        elif not isinstance(data, list):
+            raise TypeError(
+                f"data must be a list of dicts, polars.DataFrame, or pandas.DataFrame, got {type(data).__name__}"
+            )
 
         if schema is None:
             schema = DataSchema()
@@ -225,12 +236,26 @@ class EvalLLM:
         if metadata is None:
             metadata = {}
 
+        if not isinstance(checks, list) or len(checks) == 0:
+            raise ValueError("checks must be a non-empty list of evaluation checks")
+
+        if isinstance(scenario_description, list) and len(scenario_description) != len(checks):
+            raise ValueError(
+                f"scenario_description length ({len(scenario_description)}) must match checks length ({len(checks)})"
+            )
+
         checks = [Evals(m) if isinstance(m, str) else m for m in checks]
         for m in checks:
-            assert isinstance(m, (Evals, ParametricEval, ColumnOp, list))
+            if not isinstance(m, (Evals, ParametricEval, ColumnOp, list)):
+                raise TypeError(
+                    f"Each check must be Evals, ParametricEval, ColumnOp, or list[ColumnOp], got {type(m).__name__}"
+                )
             if isinstance(m, list):
                 for op in m:
-                    assert isinstance(op, ColumnOp)
+                    if not isinstance(op, ColumnOp):
+                        raise TypeError(
+                            f"Each operator in a check list must be ColumnOp, got {type(op).__name__}"
+                        )
 
         req_attrs, ser_checks = set(), []
         for idx, m in enumerate(checks):
@@ -297,10 +322,17 @@ class EvalLLM:
                 raise ValueError(f"Invalid metric: {m}")
 
         for idx, row in enumerate(data):
+            if not isinstance(row, dict):
+                raise TypeError(
+                    f"Row {idx} must be a dict, got {type(row).__name__}"
+                )
             if not req_attrs.issubset(row.keys()):
                 raise ValueError(
                     f"Row {idx} is missing required all required attributes for evaluation: {req_attrs}"
                 )
+
+        if len(data) == 0:
+            return []
         server_checks = copy.deepcopy(ser_checks)
         if self.settings.evaluate_locally:
             results = copy.deepcopy(data)
